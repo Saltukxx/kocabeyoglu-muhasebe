@@ -1,0 +1,258 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum ContactType {
+  MUSTERI
+  TEDARIKCI
+  HER_IKISI
+}
+
+enum InvoiceType {
+  SATIS
+  ALIS
+  SATIS_IADE
+  ALIS_IADE
+}
+
+enum InvoiceStatus {
+  ACIK
+  KAPALI
+  KISMI
+}
+
+enum StockMovementType {
+  GIRIS
+  CIKIS
+  DUZELTME
+  FIRE
+}
+
+enum CashMovementType {
+  TAHSILAT
+  ODEME
+  MASRAF
+  TRANSFER
+}
+
+enum TransactionType {
+  SATIS
+  ALIS
+  TAHSILAT
+  ODEME
+  ACILIS
+}
+
+enum ExpenseCategory {
+  KIRA
+  NAKLIYE
+  ELEKTRIK
+  DIGER
+}
+
+enum UserRole {
+  ADMIN
+  SATIS
+  DEPO
+  MUHASEBE
+}
+
+enum EInvoiceStatus {
+  YOK
+  TASLAK
+  GONDERILDI
+  ONAYLANDI
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String?
+  role      UserRole @default(ADMIN)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Contact {
+  id             String      @id @default(cuid())
+  name           String
+  type           ContactType @default(MUSTERI)
+  phone          String?
+  note           String?
+  balance        Decimal     @default(0)
+  openingBalance Decimal     @default(0)
+  taxNumber      String?
+  taxOffice      String?
+  address        String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  invoices      Invoice[]
+  transactions  Transaction[]
+  cashMovements CashMovement[]
+
+  @@index([name])
+}
+
+model Product {
+  id             String   @id @default(cuid())
+  code           String   @unique
+  barcode        String?
+  name           String
+  unit           String   @default("adet")
+  color          String?
+  width          Decimal?
+  lotNumber      String?
+  supplierCode   String?
+  quantity       Decimal  @default(0)
+  minStock       Decimal  @default(0)
+  unitPrice      Decimal  @default(0)
+  costPrice      Decimal  @default(0)
+  defaultVatRate Decimal  @default(10)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  stockMovements StockMovement[]
+  invoiceLines   InvoiceLine[]
+
+  @@index([name])
+  @@index([code])
+  @@index([barcode])
+}
+
+model InvoiceNumberSequence {
+  id      String @id @default(cuid())
+  type    String
+  year    Int
+  counter Int    @default(0)
+
+  @@unique([type, year])
+}
+
+model Invoice {
+  id                String         @id @default(cuid())
+  number            String         @unique
+  type              InvoiceType
+  contactId         String
+  date              DateTime       @default(now())
+  subtotal          Decimal        @default(0)
+  vatTotal          Decimal        @default(0)
+  total             Decimal        @default(0)
+  paid              Decimal        @default(0)
+  status            InvoiceStatus  @default(ACIK)
+  note              String?
+  returnOfInvoiceId String?
+  eInvoiceUuid      String?
+  eInvoiceStatus    EInvoiceStatus @default(YOK)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  contact           Contact        @relation(fields: [contactId], references: [id])
+  lines             InvoiceLine[]
+  transactions      Transaction[]
+  cashMovements     CashMovement[]
+  returnOfInvoice   Invoice?       @relation("InvoiceReturns", fields: [returnOfInvoiceId], references: [id])
+  returns           Invoice[]      @relation("InvoiceReturns")
+
+  @@index([contactId])
+  @@index([date])
+  @@index([type])
+  @@index([status])
+}
+
+model InvoiceLine {
+  id        String  @id @default(cuid())
+  invoiceId String
+  productId String
+  quantity  Decimal
+  unitPrice Decimal
+  vatRate   Decimal @default(10)
+  subtotal  Decimal @default(0)
+  vatAmount Decimal @default(0)
+  total     Decimal
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([invoiceId])
+}
+
+model StockMovement {
+  id          String            @id @default(cuid())
+  productId   String
+  type        StockMovementType
+  quantity    Decimal
+  reference   String?
+  description String?
+  createdAt   DateTime          @default(now())
+
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([productId])
+  @@index([createdAt])
+  @@index([reference])
+}
+
+model CashAccount {
+  id        String   @id @default(cuid())
+  name      String
+  balance   Decimal  @default(0)
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  movements CashMovement[]
+
+  @@index([name])
+}
+
+model CashMovement {
+  id              String           @id @default(cuid())
+  cashAccountId   String
+  type            CashMovementType
+  amount          Decimal
+  description     String?
+  expenseCategory ExpenseCategory?
+  contactId       String?
+  invoiceId       String?
+  transferPairId  String?
+  date            DateTime         @default(now())
+  createdAt       DateTime         @default(now())
+
+  cashAccount CashAccount  @relation(fields: [cashAccountId], references: [id])
+  contact     Contact?     @relation(fields: [contactId], references: [id])
+  invoice     Invoice?     @relation(fields: [invoiceId], references: [id])
+  transaction Transaction?
+
+  @@index([cashAccountId])
+  @@index([date])
+}
+
+model Transaction {
+  id             String          @id @default(cuid())
+  contactId      String?
+  type           TransactionType
+  amount         Decimal
+  description    String?
+  invoiceId      String?
+  cashMovementId String?         @unique
+  createdById    String?
+  date           DateTime        @default(now())
+  createdAt      DateTime        @default(now())
+  canUndo        Boolean         @default(true)
+  undoneAt       DateTime?
+
+  contact      Contact?      @relation(fields: [contactId], references: [id])
+  invoice      Invoice?      @relation(fields: [invoiceId], references: [id])
+  cashMovement CashMovement? @relation(fields: [cashMovementId], references: [id])
+
+  @@index([contactId])
+  @@index([date])
+}

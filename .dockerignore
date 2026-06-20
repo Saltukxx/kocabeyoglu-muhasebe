@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.gitignore
+*.md
+.env
+.env.*
+!.env.docker.example
+prisma/dev.db
+prisma/dev.db-journal
+prisma/migrations
+.vercel
+coverage
+npm-debug.log*
