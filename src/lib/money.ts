@@ -83,6 +83,7 @@ export function expenseCategoryLabel(cat: string): string {
     KIRA: "Kira",
     NAKLIYE: "Nakliye",
     ELEKTRIK: "Elektrik",
+    MAAS: "Maaş",
     DIGER: "Diğer",
   };
   return labels[cat] ?? cat;
@@ -110,4 +111,47 @@ export function cashMovementTypeLabel(type: string): string {
 
 export function unitOptions(): string[] {
   return ["metre", "kg", "adet", "top"];
+}
+
+export function employeeStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    AKTIF: "Aktif",
+    AYRILDI: "Ayrıldı",
+  };
+  return labels[status] ?? status;
+}
+
+export function leaveTypeLabel(type: string): string {
+  const labels: Record<string, string> = {
+    YILLIK: "Yıllık İzin",
+    MAZERET: "Mazeret",
+    UCRETSIZ: "Ücretsiz İzin",
+    HASTALIK: "Hastalık",
+  };
+  return labels[type] ?? type;
+}
+
+export function leaveStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    BEKLEMEDE: "Beklemede",
+    ONAYLANDI: "Onaylandı",
+    REDDEDILDI: "Reddedildi",
+  };
+  return labels[status] ?? status;
+}
+
+export function salaryStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    PLANLANDI: "Planlandı",
+    ODENDI: "Ödendi",
+  };
+  return labels[status] ?? status;
+}
+
+export function monthLabel(month: number): string {
+  const labels = [
+    "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+    "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
+  ];
+  return labels[month - 1] ?? String(month);
 }

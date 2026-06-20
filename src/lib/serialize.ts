@@ -1,4 +1,4 @@
-import type { CashAccount, Contact, Invoice, Product } from "@prisma/client";
+import type { CashAccount, Contact, Employee, Invoice, LeaveRequest, Product, SalaryPayment } from "@prisma/client";
 import type { Decimal } from "@prisma/client/runtime/library";
 
 function toNum(value: Decimal): number {
@@ -85,5 +85,38 @@ export function serializeOpenInvoice(invoice: Invoice & { contact: Contact }): S
     status: invoice.status,
     date: invoice.date,
     contact: serializeContact(invoice.contact),
+  };
+}
+
+export type SerializedEmployee = Omit<Employee, "baseSalary"> & {
+  baseSalary: number;
+};
+
+export function serializeEmployee(employee: Employee): SerializedEmployee {
+  return {
+    ...employee,
+    baseSalary: toNum(employee.baseSalary),
+  };
+}
+
+export type SerializedSalaryPayment = Omit<SalaryPayment, "amount"> & {
+  amount: number;
+};
+
+export function serializeSalaryPayment(payment: SalaryPayment): SerializedSalaryPayment {
+  return {
+    ...payment,
+    amount: toNum(payment.amount),
+  };
+}
+
+export type SerializedLeaveRequest = Omit<LeaveRequest, "days"> & {
+  days: number;
+};
+
+export function serializeLeaveRequest(leave: LeaveRequest): SerializedLeaveRequest {
+  return {
+    ...leave,
+    days: toNum(leave.days),
   };
 }

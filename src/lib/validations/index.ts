@@ -73,7 +73,7 @@ export const expenseSchema = z.object({
   cashAccountId: z.string().min(1),
   amount: z.coerce.number().positive(),
   description: z.string().min(1, "Açıklama gerekli"),
-  category: z.enum(["KIRA", "NAKLIYE", "ELEKTRIK", "DIGER"]).optional(),
+  category: z.enum(["KIRA", "NAKLIYE", "ELEKTRIK", "MAAS", "DIGER"]).optional(),
   date: z.string().optional(),
 });
 
@@ -89,4 +89,38 @@ export const userSchema = z.object({
   password: z.string().min(6),
   name: z.string().optional(),
   role: z.enum(["ADMIN", "SATIS", "DEPO", "MUHASEBE"]),
+});
+
+export const employeeSchema = z.object({
+  name: z.string().min(1, "Personel adı gerekli"),
+  phone: z.string().optional(),
+  position: z.string().optional(),
+  startDate: z.string().min(1, "İşe giriş tarihi gerekli"),
+  endDate: z.string().optional(),
+  status: z.enum(["AKTIF", "AYRILDI"]),
+  baseSalary: z.coerce.number().min(0, "Maaş 0'dan küçük olamaz"),
+  annualLeaveDays: z.coerce.number().int().min(0, "İzin günü 0'dan küçük olamaz"),
+  note: z.string().optional(),
+});
+
+export const salaryPaymentSchema = z.object({
+  employeeId: z.string().min(1),
+  periodYear: z.coerce.number().int().min(2000).max(2100),
+  periodMonth: z.coerce.number().int().min(1).max(12),
+  amount: z.coerce.number().positive("Tutar 0'dan büyük olmalı"),
+  note: z.string().optional(),
+});
+
+export const paySalarySchema = z.object({
+  salaryPaymentId: z.string().min(1),
+  cashAccountId: z.string().min(1, "Kasa hesabı seçin"),
+  date: z.string().optional(),
+});
+
+export const leaveRequestSchema = z.object({
+  employeeId: z.string().min(1),
+  type: z.enum(["YILLIK", "MAZERET", "UCRETSIZ", "HASTALIK"]),
+  startDate: z.string().min(1, "Başlangıç tarihi gerekli"),
+  endDate: z.string().min(1, "Bitiş tarihi gerekli"),
+  reason: z.string().optional(),
 });

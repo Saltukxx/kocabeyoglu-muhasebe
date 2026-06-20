@@ -41,6 +41,7 @@ export function ExpenseForm({ cashAccounts }: { cashAccounts: SerializedCashAcco
             <option value="KIRA">Kira</option>
             <option value="NAKLIYE">Nakliye</option>
             <option value="ELEKTRIK">Elektrik</option>
+            <option value="MAAS">Maaş</option>
             <option value="DIGER">Diğer</option>
           </Select>
         </div>

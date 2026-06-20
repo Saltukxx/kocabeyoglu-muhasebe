@@ -50,6 +50,12 @@ export async function requireAdmin() {
   return session;
 }
 
+export async function requirePersonelAccess() {
+  const session = await requireSession();
+  if (session.role !== "ADMIN" && session.role !== "MUHASEBE") redirect("/");
+  return session;
+}
+
 export async function revalidateApp() {
   revalidatePath("/", "layout");
 }

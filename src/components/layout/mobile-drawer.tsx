@@ -15,6 +15,7 @@ import {
   Menu,
   Upload,
   UserCog,
+  UserRound,
   Wallet,
   X,
 } from "lucide-react";
@@ -28,6 +29,7 @@ const drawerItems = [
   { href: "/tahsilat/yeni", label: "Tahsilat", icon: HandCoins },
   { href: "/odeme/yeni", label: "Ödeme", icon: Wallet },
   { href: "/kasa", label: "Kasa", icon: Banknote },
+  { href: "/personel", label: "Personel", icon: UserRound },
   { href: "/raporlar", label: "Raporlar", icon: FileText },
   { href: "/yardim", label: "Yardım", icon: HelpCircle },
   { href: "/ice-aktar", label: "İçe Aktar", icon: Upload, adminOnly: true },

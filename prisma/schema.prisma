@@ -52,7 +52,31 @@ enum ExpenseCategory {
   KIRA
   NAKLIYE
   ELEKTRIK
+  MAAS
   DIGER
+}
+
+enum EmployeeStatus {
+  AKTIF
+  AYRILDI
+}
+
+enum LeaveType {
+  YILLIK
+  MAZERET
+  UCRETSIZ
+  HASTALIK
+}
+
+enum LeaveStatus {
+  BEKLEMEDE
+  ONAYLANDI
+  REDDEDILDI
+}
+
+enum SalaryStatus {
+  PLANLANDI
+  ODENDI
 }
 
 enum UserRole {
@@ -226,13 +250,73 @@ model CashMovement {
   date            DateTime         @default(now())
   createdAt       DateTime         @default(now())
 
-  cashAccount CashAccount  @relation(fields: [cashAccountId], references: [id])
-  contact     Contact?     @relation(fields: [contactId], references: [id])
-  invoice     Invoice?     @relation(fields: [invoiceId], references: [id])
-  transaction Transaction?
+  cashAccount   CashAccount    @relation(fields: [cashAccountId], references: [id])
+  contact       Contact?       @relation(fields: [contactId], references: [id])
+  invoice       Invoice?       @relation(fields: [invoiceId], references: [id])
+  transaction   Transaction?
+  salaryPayment SalaryPayment?
 
   @@index([cashAccountId])
   @@index([date])
+}
+
+model Employee {
+  id              String         @id @default(cuid())
+  name            String
+  phone           String?
+  position        String?
+  startDate       DateTime
+  endDate         DateTime?
+  status          EmployeeStatus @default(AKTIF)
+  baseSalary      Decimal        @default(0)
+  annualLeaveDays Int            @default(14)
+  note            String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  salaries SalaryPayment[]
+  leaves   LeaveRequest[]
+
+  @@index([name])
+  @@index([status])
+}
+
+model SalaryPayment {
+  id             String       @id @default(cuid())
+  employeeId     String
+  periodYear     Int
+  periodMonth    Int
+  amount         Decimal
+  paidAt         DateTime?
+  status         SalaryStatus @default(PLANLANDI)
+  cashMovementId String?      @unique
+  note           String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  employee     Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  cashMovement CashMovement? @relation(fields: [cashMovementId], references: [id])
+
+  @@unique([employeeId, periodYear, periodMonth])
+  @@index([employeeId])
+}
+
+model LeaveRequest {
+  id         String      @id @default(cuid())
+  employeeId String
+  type       LeaveType
+  startDate  DateTime
+  endDate    DateTime
+  days       Decimal
+  status     LeaveStatus @default(BEKLEMEDE)
+  reason     String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([employeeId])
+  @@index([startDate])
 }
 
 model Transaction {
