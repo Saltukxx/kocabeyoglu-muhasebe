@@ -29,7 +29,7 @@ const navItems = [
   { href: "/", label: "Ana Sayfa", icon: Home },
   { href: "/stok", label: "Stok", icon: Package },
   { href: "/cariler", label: "Cariler", icon: Users },
-  { href: "/personel", label: "Personel", icon: UserRound },
+  { href: "/personel", label: "Çalışanlar", icon: UserRound },
   { href: "/kasa", label: "Kasa", icon: Banknote },
   { href: "/raporlar", label: "Raporlar", icon: FileText },
   { href: "/ice-aktar", label: "İçe Aktar", icon: Upload, adminOnly: true },

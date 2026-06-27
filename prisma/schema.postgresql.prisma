@@ -46,12 +46,18 @@ enum TransactionType {
   TAHSILAT
   ODEME
   ACILIS
+  MANUEL_BORC
+  MANUEL_ALACAK
 }
 
 enum ExpenseCategory {
   KIRA
   NAKLIYE
   ELEKTRIK
+  SU
+  DOGALGAZ
+  INTERNET
+  TELEFON
   MAAS
   DIGER
 }

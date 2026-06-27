@@ -11,7 +11,7 @@ import {
   getRecentProductsAction,
 } from "@/lib/actions/transactions";
 import { searchContacts, searchProducts, findProductByBarcode } from "@/lib/actions/crud";
-import { Autocomplete } from "@/components/forms/autocomplete";
+import { Autocomplete, type AutocompleteOption } from "@/components/forms/autocomplete";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label, Textarea, Select, FormError } from "@/components/ui/input";
@@ -33,18 +33,24 @@ type Line = {
 export function InvoiceForm({
   type,
   cashAccounts = [],
+  defaultContact,
 }: {
   type: "SATIS" | "ALIS";
   cashAccounts?: SerializedCashAccount[];
+  defaultContact?: SerializedContact | null;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [lines, setLines] = useState<Line[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [contactId, setContactId] = useState("");
-  const [contactBalance, setContactBalance] = useState<number | null>(null);
+  const [selectedContact, setSelectedContact] = useState<AutocompleteOption | null>(
+    defaultContact ? { id: defaultContact.id, label: defaultContact.name } : null
+  );
+  const [contactQuery, setContactQuery] = useState(defaultContact?.name ?? "");
+  const [contactBalance, setContactBalance] = useState<number | null>(defaultContact?.balance ?? null);
   const [collectPayment, setCollectPayment] = useState(false);
+  const [collectAmount, setCollectAmount] = useState("");
   const [recentContacts, setRecentContacts] = useState<SerializedContact[]>([]);
   const [recentProducts, setRecentProducts] = useState<SerializedProduct[]>([]);
   const [barcode, setBarcode] = useState("");
@@ -58,11 +64,6 @@ export function InvoiceForm({
     stock: 0,
   });
 
-  useEffect(() => {
-    getRecentContactsAction().then(setRecentContacts);
-    getRecentProductsAction().then(setRecentProducts);
-  }, []);
-
   const totals = useMemo(() => {
     const calc = lines.map((l) =>
       calculateLine({
@@ -74,6 +75,17 @@ export function InvoiceForm({
     );
     return calculateInvoiceTotals(calc);
   }, [lines]);
+
+  useEffect(() => {
+    getRecentContactsAction().then(setRecentContacts);
+    getRecentProductsAction().then(setRecentProducts);
+  }, []);
+
+  useEffect(() => {
+    if (collectPayment && totals.total > 0) {
+      setCollectAmount((prev) => prev || String(totals.total));
+    }
+  }, [collectPayment, totals.total]);
 
   async function searchContactsClient(query: string) {
     const items = await searchContacts(query);
@@ -94,10 +106,6 @@ export function InvoiceForm({
   }
 
   function addLineFromProduct(p: SerializedProduct) {
-    if (type === "SATIS" && p.quantity < 1) {
-      setError(`Yetersiz stok: ${p.name}`);
-      return;
-    }
     setLines((prev) => [
       ...prev,
       {
@@ -116,10 +124,6 @@ export function InvoiceForm({
   function addLine() {
     if (!draft.productId) {
       setError("Ürün seçin");
-      return;
-    }
-    if (type === "SATIS" && draft.quantity > draft.stock) {
-      setError(`Yetersiz stok: ${draft.stock} ${draft.unit}`);
       return;
     }
     setLines((prev) => [...prev, { ...draft, productLabel: draft.productLabel }]);
@@ -147,9 +151,33 @@ export function InvoiceForm({
     showToast(`${p.name} eklendi`, "success");
   }
 
+  async function resolveContactId() {
+    if (selectedContact?.id) return selectedContact.id;
+
+    const query = contactQuery.trim();
+    if (!query) return "";
+
+    const items = await searchContacts(query);
+    const exact = items.find((c) => c.name.localeCompare(query, "tr", { sensitivity: "base" }) === 0);
+    const match = exact ?? (items.length === 1 ? items[0] : null);
+    if (!match) return "";
+
+    setSelectedContact({ id: match.id, label: match.name });
+    setContactBalance(match.balance);
+    return match.id;
+  }
+
+  async function handleContactSelect(opt: AutocompleteOption) {
+    setSelectedContact(opt);
+    const items = await searchContacts(opt.label);
+    const c = items.find((x) => x.id === opt.id);
+    if (c) setContactBalance(c.balance);
+  }
+
   async function handleSubmit(formData: FormData) {
+    const contactId = await resolveContactId();
     if (!contactId) {
-      setError("Cari seçin (listeden tıklayın veya Enter)");
+      setError("Cari seçin (listeden tıklayın, Enter'a basın veya tam adını yazın)");
       return;
     }
     setLoading(true);
@@ -166,7 +194,21 @@ export function InvoiceForm({
         }))
       )
     );
-    if (collectPayment) formData.set("collectPayment", "on");
+    if (collectPayment) {
+      formData.set("collectPayment", "on");
+      const paidNow = Number(collectAmount);
+      if (!paidNow || paidNow <= 0) {
+        setError("Tahsilat tutarı girin");
+        setLoading(false);
+        return;
+      }
+      if (paidNow > totals.total + 0.001) {
+        setError(`Tahsilat tutarı fiş toplamından fazla olamaz (${formatMoney(totals.total)})`);
+        setLoading(false);
+        return;
+      }
+      formData.set("collectPaymentAmount", String(paidNow));
+    }
 
     const action = type === "SATIS" ? createSaleAction : createPurchaseAction;
     const result = await action(formData);
@@ -195,14 +237,18 @@ export function InvoiceForm({
             <Autocomplete
               name="contactId"
               placeholder="Cari adı yazın..."
-              onSearch={searchContactsClient}
-              onSelect={async (opt) => {
-                setContactId(opt.id);
-                const items = await searchContacts(opt.label.split(" ")[0] ?? opt.label);
-                const c = items.find((x) => x.id === opt.id);
-                if (c) setContactBalance(c.balance);
+              value={selectedContact}
+              onChange={(opt) => {
+                setSelectedContact(opt);
+                if (!opt) setContactBalance(null);
               }}
+              onQueryChange={setContactQuery}
+              onSearch={searchContactsClient}
+              onSelect={handleContactSelect}
             />
+            {selectedContact ? (
+              <p className="mt-2 text-sm text-emerald-700">Seçili cari: <strong>{selectedContact.label}</strong></p>
+            ) : null}
             {recentContacts.length > 0 ? (
               <div className="mt-2 flex flex-wrap gap-2">
                 {recentContacts.map((c) => (
@@ -210,9 +256,10 @@ export function InvoiceForm({
                     key={c.id}
                     type="button"
                     size="sm"
-                    variant="outline"
+                    variant={selectedContact?.id === c.id ? "default" : "outline"}
                     onClick={() => {
-                      setContactId(c.id);
+                      setSelectedContact({ id: c.id, label: c.name });
+                      setContactQuery(c.name);
                       setContactBalance(c.balance);
                     }}
                   >
@@ -231,7 +278,15 @@ export function InvoiceForm({
           <p className="mt-3 rounded-xl bg-surface-elevated px-4 py-3 text-sm text-muted">
             Mevcut bakiye: <strong className="text-foreground">{formatMoney(contactBalance)}</strong>
             {" → "}
-            Tahmini yeni: <strong className="text-accent">{formatMoney(contactBalance + (type === "SATIS" ? totals.total : -totals.total))}</strong>
+            Tahmini kalan borç:{" "}
+            <strong className="text-accent">
+              {formatMoney(
+                contactBalance +
+                  (type === "SATIS"
+                    ? totals.total - (collectPayment ? Number(collectAmount) || 0 : 0)
+                    : -totals.total)
+              )}
+            </strong>
           </p>
         ) : null}
         <div className="mt-4">
@@ -239,18 +294,46 @@ export function InvoiceForm({
           <Textarea id="note" name="note" placeholder="İsteğe bağlı not..." />
         </div>
         {type === "SATIS" && cashAccounts.length > 0 ? (
-          <div className="mt-4 flex flex-wrap items-center gap-4">
+          <div className="mt-4 space-y-3 rounded-xl border border-border-default bg-surface-elevated/50 p-4">
             <Checkbox
               checked={collectPayment}
-              onChange={(e) => setCollectPayment(e.target.checked)}
-              label="Tahsilat da al (peşin satış)"
+              onChange={(e) => {
+                setCollectPayment(e.target.checked);
+                if (!e.target.checked) setCollectAmount("");
+              }}
+              label="Tahsilat da al (peşin / kısmi peşin satış)"
             />
             {collectPayment ? (
-              <Select name="cashAccountId" defaultValue={cashAccounts.find((a) => a.isDefault)?.id ?? cashAccounts[0]?.id} className="max-w-xs">
-                {cashAccounts.map((a) => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
-                ))}
-              </Select>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div>
+                  <Label>Tahsilat Tutarı (₺)</Label>
+                  <Input
+                    name="collectPaymentAmount"
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    max={totals.total || undefined}
+                    value={collectAmount}
+                    onChange={(e) => setCollectAmount(e.target.value)}
+                    required
+                  />
+                  <p className="mt-1 text-xs text-muted">
+                    Fiş toplamı: {formatMoney(totals.total)} — Kalan cari borç:{" "}
+                    {formatMoney(Math.max(0, totals.total - (Number(collectAmount) || 0)))}
+                  </p>
+                </div>
+                <div>
+                  <Label>Kasa Hesabı</Label>
+                  <Select name="cashAccountId" defaultValue={cashAccounts.find((a) => a.isDefault)?.id ?? cashAccounts[0]?.id}>
+                    {cashAccounts.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+            ) : null}
+            {collectPayment ? (
+              <p className="text-xs text-muted">Tahsilat kasada görünür; cari ekstrede ayrı satır oluşturmaz.</p>
             ) : null}
           </div>
         ) : null}

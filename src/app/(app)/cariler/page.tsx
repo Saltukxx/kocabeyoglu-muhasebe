@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { deleteContactAction } from "@/lib/actions/crud";
 import { contactTypeLabel, formatMoney } from "@/lib/money";
 import { Button } from "@/components/ui/button";
+import { RowDeleteButton } from "@/components/ui/row-delete-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
@@ -44,7 +46,12 @@ export default async function ContactsPage({
       <PageHeader
         title="Cariler"
         description={`${total} kayıt`}
-        action={<Link href="/cariler/yeni"><Button>Yeni Cari</Button></Link>}
+        action={
+          <div className="flex gap-2">
+            <Link href="/borc/yeni"><Button variant="outline">Borç Ekle</Button></Link>
+            <Link href="/cariler/yeni"><Button>Yeni Cari</Button></Link>
+          </div>
+        }
       />
 
       <form className="flex gap-2 rounded-2xl border border-border-default bg-surface p-4">
@@ -61,6 +68,7 @@ export default async function ContactsPage({
             <DataTableHeaderCell hiddenOnMobile>Tür</DataTableHeaderCell>
             <DataTableHeaderCell hiddenOnMobile>Telefon</DataTableHeaderCell>
             <DataTableHeaderCell>Bakiye</DataTableHeaderCell>
+            <DataTableHeaderCell />
           </DataTableHead>
           <DataTableBody>
             {contacts.map((c) => (
@@ -72,6 +80,13 @@ export default async function ContactsPage({
                 <DataTableCell hiddenOnMobile>{c.phone ?? "—"}</DataTableCell>
                 <DataTableCell className={`font-semibold ${c.balance.toNumber() >= 0 ? "text-success" : "text-danger"}`}>
                   {formatMoney(c.balance)}
+                </DataTableCell>
+                <DataTableCell>
+                  <RowDeleteButton
+                    confirmMessage={`"${c.name}" silinsin mi?`}
+                    recordId={c.id}
+                    deleteAction={deleteContactAction}
+                  />
                 </DataTableCell>
               </DataTableRow>
             ))}

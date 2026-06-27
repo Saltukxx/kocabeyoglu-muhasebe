@@ -5,6 +5,13 @@ import type { UserRole } from "@prisma/client";
 const COOKIE_NAME = "kocabeyoglu-session";
 const SESSION_DURATION = 60 * 60 * 24 * 30;
 
+function useSecureCookies(): boolean {
+  if (process.env.COOKIE_SECURE === "true") return true;
+  if (process.env.COOKIE_SECURE === "false") return false;
+  const appUrl = process.env.APP_URL ?? process.env.NEXT_PUBLIC_APP_URL;
+  return appUrl?.startsWith("https://") ?? false;
+}
+
 function getSecret() {
   const secret = process.env.AUTH_SECRET;
   if (!secret) throw new Error("AUTH_SECRET tanımlı değil");
@@ -28,7 +35,7 @@ export async function createSession(payload: SessionPayload) {
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: useSecureCookies(),
     sameSite: "lax",
     maxAge: SESSION_DURATION,
     path: "/",

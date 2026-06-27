@@ -19,6 +19,7 @@ import {
   mergeInvoiceLines,
   type InvoiceLineCalc,
 } from "@/lib/services/invoice-utils";
+import { manualEntryType, transactionBalanceDelta } from "@/lib/services/contact-balance";
 
 async function nextInvoiceNumber(
   tx: Prisma.TransactionClient,
@@ -61,12 +62,8 @@ export async function createInvoice(
   });
   const productMap = new Map(products.map((p) => [p.id, p]));
 
-  for (const [productId, qty] of stockNeeds) {
-    const product = productMap.get(productId);
-    if (!product) throw new Error("Ürün bulunamadı");
-    if (isStockOut(type) && product.quantity.toNumber() < qty) {
-      throw new Error(`${product.name} için yetersiz stok (${product.quantity} ${product.unit})`);
-    }
+  for (const [productId] of stockNeeds) {
+    if (!productMap.get(productId)) throw new Error("Ürün bulunamadı");
   }
 
   const stockType: StockMovementType = isStockOut(type) ? "CIKIS" : "GIRIS";
@@ -141,7 +138,7 @@ export async function createInvoice(
     });
 
     if (options?.collectPayment && (type === "SATIS" || type === "SATIS_IADE")) {
-      const payAmount = options.collectPayment.amount ?? totals.total;
+      const payAmount = Math.min(options.collectPayment.amount ?? totals.total, totals.total);
       await createPaymentInTx(tx, "TAHSILAT", contactId, options.collectPayment.cashAccountId, payAmount, {
         invoiceId: invoice.id,
         date: invoiceDate,
@@ -159,7 +156,12 @@ async function createPaymentInTx(
   contactId: string,
   cashAccountId: string,
   amount: number,
-  options?: { description?: string; date?: Date; invoiceId?: string }
+  options?: {
+    description?: string;
+    date?: Date;
+    invoiceId?: string;
+    skipContactTransaction?: boolean;
+  }
 ) {
   const contact = await tx.contact.findUnique({ where: { id: contactId } });
   if (!contact) throw new Error("Cari bulunamadı");
@@ -195,6 +197,10 @@ async function createPaymentInTx(
   if (options?.invoiceId) {
     const invoice = await tx.invoice.findUnique({ where: { id: options.invoiceId } });
     if (invoice) {
+      const remaining = invoice.total.toNumber() - invoice.paid.toNumber();
+      if (amount > remaining + 0.001) {
+        throw new Error(`Kalan tutardan fazla tahsilat yapılamaz (kalan: ${remaining.toFixed(2)} ₺)`);
+      }
       const newPaid = invoice.paid.toNumber() + amount;
       await tx.invoice.update({
         where: { id: options.invoiceId },
@@ -206,17 +212,19 @@ async function createPaymentInTx(
     }
   }
 
-  await tx.transaction.create({
-    data: {
-      contactId,
-      type,
-      amount,
-      description: movement.description,
-      cashMovementId: movement.id,
-      invoiceId: options?.invoiceId,
-      date: options?.date ?? new Date(),
-    },
-  });
+  if (!options?.skipContactTransaction) {
+    await tx.transaction.create({
+      data: {
+        contactId,
+        type,
+        amount,
+        description: movement.description,
+        cashMovementId: movement.id,
+        invoiceId: options?.invoiceId,
+        date: options?.date ?? new Date(),
+      },
+    });
+  }
 
   return movement;
 }
@@ -234,6 +242,38 @@ export async function createPayment(
   return prisma.$transaction((tx) =>
     createPaymentInTx(tx, type, contactId, cashAccountId, amount, options)
   );
+}
+
+export async function createManualContactAdjustment(
+  contactId: string,
+  kind: "BORC" | "ALACAK",
+  amount: number,
+  options?: { description?: string; date?: Date }
+) {
+  const contact = await prisma.contact.findUnique({ where: { id: contactId } });
+  if (!contact) throw new Error("Cari bulunamadı");
+
+  const txType = manualEntryType(kind);
+  const balanceDelta = transactionBalanceDelta(txType, amount, contact.type);
+  const defaultDescription =
+    kind === "BORC" ? `${contact.name} — manuel borç` : `${contact.name} — manuel alacak`;
+
+  return prisma.$transaction(async (tx) => {
+    await tx.contact.update({
+      where: { id: contactId },
+      data: { balance: { increment: balanceDelta } },
+    });
+
+    await tx.transaction.create({
+      data: {
+        contactId,
+        type: txType,
+        amount,
+        description: options?.description?.trim() || defaultDescription,
+        date: options?.date ?? new Date(),
+      },
+    });
+  });
 }
 
 export async function createExpense(
@@ -442,6 +482,14 @@ export async function undoTransaction(transactionId: string) {
         where: { id: transaction.contactId! },
         data: { balance: { increment: contactDelta } },
       });
+    } else if (transaction.type === "MANUEL_BORC" || transaction.type === "MANUEL_ALACAK") {
+      const contact = await tx.contact.findUnique({ where: { id: transaction.contactId! } });
+      if (!contact) throw new Error("Cari bulunamadı");
+      const contactDelta = -transactionBalanceDelta(transaction.type, amount, contact.type);
+      await tx.contact.update({
+        where: { id: transaction.contactId! },
+        data: { balance: { increment: contactDelta } },
+      });
     }
 
     await tx.transaction.update({
@@ -472,6 +520,17 @@ export async function getRecentContacts(limit = 5) {
     include: { contact: true },
   });
   return txs.map((t) => t.contact!).filter(Boolean).slice(0, limit);
+}
+
+const WALK_IN_CONTACT_NAME = "Perakende Müşteri";
+
+export async function getWalkInContact() {
+  const existing = await prisma.contact.findFirst({ where: { name: WALK_IN_CONTACT_NAME } });
+  if (existing) return existing;
+
+  return prisma.contact.create({
+    data: { name: WALK_IN_CONTACT_NAME, type: "MUSTERI" },
+  });
 }
 
 export async function getRecentProducts(limit = 8) {
@@ -516,9 +575,20 @@ export async function getDashboardStats() {
     .sort((a, b) => Math.abs(b.balance.toNumber()) - Math.abs(a.balance.toNumber()))
     .slice(0, 5);
 
-  const lowStock = await prisma.$queryRaw<
-    { id: string; name: string; quantity: number; minStock: number; unit: string }[]
-  >`SELECT id, name, quantity, minStock, unit FROM Product WHERE quantity <= minStock ORDER BY quantity ASC LIMIT 10`;
+  const products = await prisma.product.findMany({
+    select: { id: true, name: true, quantity: true, minStock: true, unit: true },
+    orderBy: { quantity: "asc" },
+  });
+  const lowStock = products
+    .filter((p) => p.quantity.toNumber() <= p.minStock.toNumber())
+    .slice(0, 10)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      quantity: p.quantity.toNumber(),
+      minStock: p.minStock.toNumber(),
+      unit: p.unit,
+    }));
 
   return {
     totalCash,

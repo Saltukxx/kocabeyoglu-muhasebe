@@ -62,7 +62,12 @@ export default async function ReportsPage({
   const selectedContact = contacts.find((c) => c.id === contactId);
   const monthlySalesTotal = sales.reduce((sum, s) => sum + s.total.toNumber(), 0);
   const statement = selectedContact
-    ? buildRunningStatement(selectedContact.openingBalance.toNumber(), contactTransactions)
+    ? buildRunningStatement(
+        selectedContact.openingBalance.toNumber(),
+        contactTransactions,
+        selectedContact.type,
+        { excludeCashPayments: true, includeBalance: true }
+      )
     : [];
 
   return (
@@ -102,7 +107,7 @@ export default async function ReportsPage({
             Açıklama: row.description,
             Borç: row.debit,
             Alacak: row.credit,
-            Bakiye: row.balance,
+            Bakiye: row.balance ?? "-",
           }))}
         />
       ) : null}

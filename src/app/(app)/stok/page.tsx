@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { deleteProductAction } from "@/lib/actions/crud";
 import { formatMoney } from "@/lib/money";
 import { Button } from "@/components/ui/button";
+import { RowDeleteButton } from "@/components/ui/row-delete-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -77,6 +79,7 @@ export default async function StockPage({
             <DataTableHeaderCell>Miktar</DataTableHeaderCell>
             <DataTableHeaderCell hiddenOnMobile>Maliyet</DataTableHeaderCell>
             <DataTableHeaderCell>Satış Fiyatı</DataTableHeaderCell>
+            <DataTableHeaderCell />
           </DataTableHead>
           <DataTableBody>
             {products.map((product) => {
@@ -99,6 +102,13 @@ export default async function StockPage({
                   </DataTableCell>
                   <DataTableCell hiddenOnMobile>{formatMoney(product.costPrice)}</DataTableCell>
                   <DataTableCell>{formatMoney(product.unitPrice)}</DataTableCell>
+                  <DataTableCell>
+                    <RowDeleteButton
+                      confirmMessage={`"${product.name}" silinsin mi?`}
+                      recordId={product.id}
+                      deleteAction={deleteProductAction}
+                    />
+                  </DataTableCell>
                 </DataTableRow>
               );
             })}

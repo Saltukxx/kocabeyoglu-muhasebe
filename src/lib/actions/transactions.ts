@@ -7,6 +7,7 @@ import {
   createCashTransfer,
   createExpense,
   createInvoice,
+  createManualContactAdjustment,
   createPayment,
   createReturnInvoice,
   recordFire,
@@ -16,11 +17,13 @@ import {
   expenseSchema,
   fireSchema,
   invoiceSchema,
+  manualContactAdjustmentSchema,
   paymentSchema,
   stockAdjustmentSchema,
   transferSchema,
 } from "@/lib/validations";
 import { serializeCashAccount, serializeContact, serializeOpenInvoice, serializeProduct } from "@/lib/serialize";
+import { calculateLine, calculateInvoiceTotals } from "@/lib/services/invoice-utils";
 import { requireSession } from "@/lib/actions/auth";
 
 function revalidateAll() {
@@ -45,15 +48,30 @@ async function parseInvoiceForm(formData: FormData, type: "SATIS" | "ALIS") {
     date: formData.get("date") || undefined,
     note: formData.get("note") || undefined,
     collectPayment: formData.get("collectPayment") === "on",
+    collectPaymentAmount: formData.get("collectPaymentAmount") || undefined,
     cashAccountId: formData.get("cashAccountId") || undefined,
     lines,
   });
 
   if (!parsed.success) return { error: parsed.error.issues[0]?.message as string };
 
+  const calculated = parsed.data.lines.map((line) => calculateLine(line));
+  const invoiceTotals = calculateInvoiceTotals(calculated);
+
+  if (
+    parsed.data.collectPayment &&
+    parsed.data.collectPaymentAmount &&
+    parsed.data.collectPaymentAmount > invoiceTotals.total + 0.001
+  ) {
+    return { error: "Tahsilat tutarı fiş toplamından fazla olamaz" as const };
+  }
+
   const collectPayment =
     type === "SATIS" && parsed.data.collectPayment && parsed.data.cashAccountId
-      ? { cashAccountId: parsed.data.cashAccountId }
+      ? {
+          cashAccountId: parsed.data.cashAccountId,
+          amount: parsed.data.collectPaymentAmount,
+        }
       : undefined;
 
   try {
@@ -141,6 +159,37 @@ export async function createPaymentOutAction(formData: FormData) {
     return { success: true };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Ödeme kaydedilemedi" };
+  }
+}
+
+export async function createManualContactAdjustmentAction(formData: FormData) {
+  await requireSession();
+
+  const parsed = manualContactAdjustmentSchema.safeParse({
+    contactId: formData.get("contactId"),
+    kind: formData.get("kind"),
+    amount: formData.get("amount"),
+    description: formData.get("description") || undefined,
+    date: formData.get("date") || undefined,
+  });
+
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+
+  try {
+    await createManualContactAdjustment(
+      parsed.data.contactId,
+      parsed.data.kind,
+      parsed.data.amount,
+      {
+        description: parsed.data.description,
+        date: parsed.data.date ? new Date(parsed.data.date) : undefined,
+      }
+    );
+    revalidateAll();
+    revalidatePath(`/cariler/${parsed.data.contactId}`);
+    return { success: true };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Kayıt oluşturulamadı" };
   }
 }
 

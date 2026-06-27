@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { contactSchema, productSchema, userSchema } from "@/lib/validations";
 import { serializeContact, serializeProduct } from "@/lib/serialize";
 import { requireAdmin, requireSession } from "@/lib/actions/auth";
+import { adjustStock } from "@/lib/services/business";
 
 export async function createContactAction(formData: FormData) {
   await requireSession();
@@ -81,16 +82,55 @@ export async function deleteContactAction(id: string) {
 
   const contact = await prisma.contact.findUnique({
     where: { id },
-    include: { _count: { select: { invoices: true, transactions: true } } },
+    include: { _count: { select: { invoices: true } } },
   });
 
   if (!contact) return { error: "Cari bulunamadı" };
-  if (contact._count.invoices > 0 || contact._count.transactions > 0) {
-    return { error: "Hareketli cari silinemez" };
+  if (contact._count.invoices > 0) {
+    return { error: "Fişi olan cari silinemez" };
   }
 
-  await prisma.contact.delete({ where: { id } });
+  const [realTransactions, cashMovements] = await Promise.all([
+    prisma.transaction.count({
+      where: { contactId: id, type: { not: "ACILIS" } },
+    }),
+    prisma.cashMovement.count({ where: { contactId: id } }),
+  ]);
+
+  if (realTransactions > 0 || cashMovements > 0) {
+    return { error: "Tahsilat, ödeme veya fiş hareketi olan cari silinemez" };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.transaction.deleteMany({ where: { contactId: id } });
+    await tx.contact.delete({ where: { id } });
+  });
+
   revalidatePath("/cariler");
+  revalidatePath("/");
+  return { success: true };
+}
+
+export async function deleteProductAction(id: string) {
+  await requireSession();
+
+  const product = await prisma.product.findUnique({
+    where: { id },
+    include: { _count: { select: { invoiceLines: true } } },
+  });
+
+  if (!product) return { error: "Ürün bulunamadı" };
+  if (product._count.invoiceLines > 0) {
+    return { error: "Fişlerde kullanılan ürün silinemez" };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.stockMovement.deleteMany({ where: { productId: id } });
+    await tx.product.delete({ where: { id } });
+  });
+
+  revalidatePath("/stok");
+  revalidatePath("/");
   return { success: true };
 }
 
@@ -148,6 +188,7 @@ export async function updateProductAction(id: string, formData: FormData) {
     width: formData.get("width") || undefined,
     lotNumber: formData.get("lotNumber") || undefined,
     supplierCode: formData.get("supplierCode") || undefined,
+    quantity: formData.get("quantity"),
     minStock: formData.get("minStock"),
     unitPrice: formData.get("unitPrice"),
     costPrice: formData.get("costPrice") || 0,
@@ -156,14 +197,19 @@ export async function updateProductAction(id: string, formData: FormData) {
 
   if (!parsed.success) return { error: parsed.error.issues[0]?.message };
 
-  const { quantity: _, ...data } = parsed.data as typeof parsed.data & { quantity?: number };
+  const { quantity, ...data } = parsed.data;
 
   try {
     await prisma.product.update({ where: { id }, data });
+    if (quantity !== undefined) {
+      await adjustStock(id, quantity, "Ürün kartından güncelleme");
+    }
     revalidatePath("/stok");
     revalidatePath(`/stok/${id}`);
+    revalidatePath("/");
     return { success: true };
-  } catch {
+  } catch (e) {
+    if (e instanceof Error && e.message === "Ürün bulunamadı") return { error: e.message };
     return { error: "Bu ürün kodu zaten kullanılıyor" };
   }
 }

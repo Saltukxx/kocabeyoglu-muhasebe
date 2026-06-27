@@ -1,6 +1,6 @@
-import type { Transaction, TransactionType } from "@prisma/client";
-import { formatMoney } from "@/lib/money";
-import { transactionTypeLabel } from "@/lib/money";
+import type { ContactType, Transaction, TransactionType } from "@prisma/client";
+import { formatMoney, transactionTypeLabel } from "@/lib/money";
+import { transactionBalanceDelta } from "@/lib/services/contact-balance";
 
 export type StatementRow = {
   date: string;
@@ -8,15 +8,23 @@ export type StatementRow = {
   description: string;
   debit: string;
   credit: string;
-  balance: string;
+  balance?: string;
 };
 
 type TxLike = Pick<Transaction, "type" | "amount" | "date" | "description">;
 
+export function isCashPaymentTransaction(type: TransactionType) {
+  return type === "TAHSILAT" || type === "ODEME";
+}
+
 export function buildRunningStatement(
   openingBalance: number,
-  transactions: TxLike[]
+  transactions: TxLike[],
+  contactType: ContactType,
+  options?: { excludeCashPayments?: boolean; includeBalance?: boolean }
 ): StatementRow[] {
+  const excludeCashPayments = options?.excludeCashPayments ?? false;
+  const showBalance = options?.includeBalance ?? !excludeCashPayments;
   let balance = openingBalance;
   const rows: StatementRow[] = [];
 
@@ -27,29 +35,21 @@ export function buildRunningStatement(
       description: "Devir bakiyesi",
       debit: openingBalance > 0 ? formatMoney(openingBalance) : "-",
       credit: openingBalance < 0 ? formatMoney(Math.abs(openingBalance)) : "-",
-      balance: formatMoney(balance),
+      ...(showBalance ? { balance: formatMoney(balance) } : {}),
     });
   }
 
   for (const tx of transactions) {
     const amount = Number(tx.amount);
-    let debit = "-";
-    let credit = "-";
+    const delta = transactionBalanceDelta(tx.type, amount, contactType);
+    balance += delta;
 
-    if (tx.type === "SATIS" || tx.type === "ACILIS") {
-      if (amount >= 0) debit = formatMoney(amount);
-      else credit = formatMoney(Math.abs(amount));
-      balance += amount;
-    } else if (tx.type === "ALIS") {
-      credit = formatMoney(amount);
-      balance -= amount;
-    } else if (tx.type === "TAHSILAT") {
-      credit = formatMoney(amount);
-      balance -= amount;
-    } else if (tx.type === "ODEME") {
-      debit = formatMoney(amount);
-      balance += amount;
+    if (excludeCashPayments && isCashPaymentTransaction(tx.type)) {
+      continue;
     }
+
+    const debit = delta > 0 ? formatMoney(delta) : "-";
+    const credit = delta < 0 ? formatMoney(Math.abs(delta)) : "-";
 
     rows.push({
       date: new Date(tx.date).toLocaleDateString("tr-TR"),
@@ -57,7 +57,7 @@ export function buildRunningStatement(
       description: tx.description ?? "-",
       debit,
       credit,
-      balance: formatMoney(balance),
+      ...(showBalance ? { balance: formatMoney(balance) } : {}),
     });
   }
 

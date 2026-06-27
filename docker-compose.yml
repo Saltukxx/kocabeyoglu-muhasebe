@@ -32,6 +32,7 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET gerekli}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@kocabeyoglu.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD gerekli}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       NODE_ENV: production
       BACKUP_DIR: /backups
     volumes:

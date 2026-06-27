@@ -30,11 +30,13 @@ export function ContactDetailForm({ contact }: { contact: SerializedContact }) {
     setLoading(true);
     const result = await deleteContactAction(contact.id);
     setLoading(false);
-    if (result?.error) showToast(result.error, "error");
-    else {
-      router.push("/cariler");
-      router.refresh();
+    if (result?.error) {
+      showToast(result.error, "error");
+      return;
     }
+    showToast("Cari silindi", "success");
+    router.push("/cariler");
+    router.refresh();
   }
 
   return (

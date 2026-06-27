@@ -32,15 +32,17 @@ export function EmployeeDetailForm({ employee }: { employee: SerializedEmployee 
   }
 
   async function handleDelete() {
-    if (!confirm("Bu personeli silmek istediğinize emin misiniz?")) return;
+    if (!confirm("Bu çalışanı silmek istediğinize emin misiniz?")) return;
     setLoading(true);
     const result = await deleteEmployeeAction(employee.id);
     setLoading(false);
-    if (result?.error) showToast(result.error, "error");
-    else {
-      router.push("/personel");
-      router.refresh();
+    if (result?.error) {
+      showToast(result.error, "error");
+      return;
     }
+    showToast("Çalışan silindi", "success");
+    router.push("/personel");
+    router.refresh();
   }
 
   return (

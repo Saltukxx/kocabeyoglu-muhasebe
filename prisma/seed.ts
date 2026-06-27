@@ -28,6 +28,14 @@ async function main() {
     }
   }
 
+  const walkIn = await prisma.contact.findFirst({ where: { name: "Perakende Müşteri" } });
+  if (!walkIn) {
+    await prisma.contact.create({
+      data: { name: "Perakende Müşteri", type: "MUSTERI" },
+    });
+    console.log("Perakende Müşteri carisi oluşturuldu");
+  }
+
   console.log("Seed tamamlandı.");
 }
 

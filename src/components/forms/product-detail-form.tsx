@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { SerializedProduct } from "@/lib/serialize";
-import { updateProductAction } from "@/lib/actions/crud";
+import { deleteProductAction, updateProductAction } from "@/lib/actions/crud";
 import { adjustStockAction, recordFireAction } from "@/lib/actions/transactions";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -56,6 +56,20 @@ export function ProductDetailForm({ product }: { product: SerializedProduct }) {
     }
   }
 
+  async function handleDelete() {
+    if (!confirm(`"${product.name}" ürününü silmek istediğinize emin misiniz?`)) return;
+    setLoading(true);
+    const result = await deleteProductAction(product.id);
+    setLoading(false);
+    if (result?.error) {
+      showToast(result.error, "error");
+      return;
+    }
+    showToast("Ürün silindi", "success");
+    router.push("/stok");
+    router.refresh();
+  }
+
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <Card className="lg:col-span-2">
@@ -75,6 +89,7 @@ export function ProductDetailForm({ product }: { product: SerializedProduct }) {
                 {unitOptions().map((u) => <option key={u} value={u}>{u}</option>)}
               </Select>
             </div>
+            <div><Label>Miktar ({product.unit})</Label><Input name="quantity" type="number" step="0.01" defaultValue={product.quantity} required /></div>
             <div><Label>Min Stok</Label><Input name="minStock" type="number" step="0.01" defaultValue={product.minStock} /></div>
             <div><Label>Satış Fiyatı</Label><Input name="unitPrice" type="number" step="0.01" defaultValue={product.unitPrice} /></div>
             <div><Label>Maliyet Fiyatı</Label><Input name="costPrice" type="number" step="0.01" defaultValue={product.costPrice} /></div>
@@ -85,8 +100,10 @@ export function ProductDetailForm({ product }: { product: SerializedProduct }) {
               </Select>
             </div>
           </div>
-          <p className="text-sm text-slate-500">Güncel stok: <strong>{product.quantity} {product.unit}</strong> (miktar yalnızca stok düzeltme ile değişir)</p>
-          <Button type="submit" disabled={loading}>Güncelle</Button>
+          <div className="flex gap-3">
+            <Button type="submit" disabled={loading}>Güncelle</Button>
+            <Button type="button" variant="danger" onClick={handleDelete} disabled={loading}>Sil</Button>
+          </div>
         </form>
       </Card>
 

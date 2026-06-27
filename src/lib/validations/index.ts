@@ -25,7 +25,7 @@ export const productSchema = z.object({
   width: z.coerce.number().optional(),
   lotNumber: z.string().optional(),
   supplierCode: z.string().optional(),
-  quantity: z.coerce.number().min(0).optional(),
+  quantity: z.coerce.number().optional(),
   minStock: z.coerce.number().min(0),
   unitPrice: z.coerce.number().min(0),
   costPrice: z.coerce.number().min(0).optional(),
@@ -37,6 +37,14 @@ export const paymentSchema = z.object({
   cashAccountId: z.string().min(1, "Kasa hesabı seçin"),
   amount: z.coerce.number().positive("Tutar 0'dan büyük olmalı"),
   invoiceId: z.string().optional(),
+  description: z.string().optional(),
+  date: z.string().optional(),
+});
+
+export const manualContactAdjustmentSchema = z.object({
+  contactId: z.string().min(1, "Cari seçin"),
+  kind: z.enum(["BORC", "ALACAK"]),
+  amount: z.coerce.number().positive("Tutar 0'dan büyük olmalı"),
   description: z.string().optional(),
   date: z.string().optional(),
 });
@@ -53,13 +61,14 @@ export const invoiceSchema = z.object({
   date: z.string().optional(),
   note: z.string().optional(),
   collectPayment: z.boolean().optional(),
+  collectPaymentAmount: z.coerce.number().positive().optional(),
   cashAccountId: z.string().optional(),
   lines: z.array(invoiceLineSchema).min(1, "En az bir ürün ekleyin"),
 });
 
 export const stockAdjustmentSchema = z.object({
   productId: z.string().min(1),
-  quantity: z.coerce.number().min(0),
+  quantity: z.coerce.number(),
   description: z.string().optional(),
 });
 
@@ -73,7 +82,7 @@ export const expenseSchema = z.object({
   cashAccountId: z.string().min(1),
   amount: z.coerce.number().positive(),
   description: z.string().min(1, "Açıklama gerekli"),
-  category: z.enum(["KIRA", "NAKLIYE", "ELEKTRIK", "MAAS", "DIGER"]).optional(),
+  category: z.enum(["KIRA", "NAKLIYE", "ELEKTRIK", "SU", "DOGALGAZ", "INTERNET", "TELEFON", "MAAS", "DIGER"]).optional(),
   date: z.string().optional(),
 });
 

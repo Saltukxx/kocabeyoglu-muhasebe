@@ -20,7 +20,7 @@ export default function NewEmployeePage() {
     setLoading(false);
     if (result?.error) showToast(result.error, "error");
     else {
-      showToast("Personel kaydedildi", "success");
+      showToast("Çalışan kaydedildi", "success");
       router.push(result.id ? `/personel/${result.id}` : "/personel");
       router.refresh();
     }
@@ -28,7 +28,7 @@ export default function NewEmployeePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="text-2xl font-semibold">Yeni Personel</h1>
+      <h1 className="text-2xl font-semibold">Yeni Çalışan</h1>
       <Card>
         <form action={handleSubmit} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">

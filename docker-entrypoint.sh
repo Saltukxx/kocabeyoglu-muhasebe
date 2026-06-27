@@ -3,7 +3,7 @@ set -e
 
 echo "Veritabani semasi uygulaniyor..."
 TRIES=30
-until node node_modules/prisma/build/index.js db push --schema=prisma/schema.prisma --skip-generate; do
+until node node_modules/prisma/build/index.js db push --schema=./prisma/schema.prisma --skip-generate; do
   TRIES=$((TRIES - 1))
   if [ "$TRIES" -le 0 ]; then
     echo "HATA: Veritabani baglantisi kurulamadi."

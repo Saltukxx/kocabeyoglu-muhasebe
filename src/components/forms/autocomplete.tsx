@@ -1,9 +1,22 @@
 "use client";
 
-import { useState, useRef, KeyboardEvent } from "react";
+import { useEffect, useState, useRef, KeyboardEvent } from "react";
 import { Input } from "@/components/ui/input";
 
-type Option = { id: string; label: string; sublabel?: string };
+export type AutocompleteOption = { id: string; label: string; sublabel?: string };
+
+function namesMatch(a: string, b: string) {
+  return a.localeCompare(b, "tr", { sensitivity: "base" }) === 0;
+}
+
+function pickBestMatch(query: string, items: AutocompleteOption[]) {
+  const trimmed = query.trim();
+  if (!trimmed || items.length === 0) return null;
+  const exact = items.find((item) => namesMatch(item.label, trimmed));
+  if (exact) return exact;
+  if (items.length === 1) return items[0];
+  return null;
+}
 
 export function Autocomplete({
   name,
@@ -11,25 +24,41 @@ export function Autocomplete({
   onSearch,
   required,
   defaultValue,
+  value,
   onSelect,
+  onChange,
+  onQueryChange,
 }: {
   name: string;
   placeholder: string;
-  onSearch: (query: string) => Promise<Option[]>;
+  onSearch: (query: string) => Promise<AutocompleteOption[]>;
   required?: boolean;
-  defaultValue?: Option;
-  onSelect?: (option: Option) => void;
+  defaultValue?: AutocompleteOption;
+  value?: AutocompleteOption | null;
+  onSelect?: (option: AutocompleteOption) => void;
+  onChange?: (option: AutocompleteOption | null) => void;
+  onQueryChange?: (query: string) => void;
 }) {
-  const [query, setQuery] = useState(defaultValue?.label ?? "");
-  const [selectedId, setSelectedId] = useState(defaultValue?.id ?? "");
-  const [results, setResults] = useState<Option[]>([]);
+  const [query, setQuery] = useState(value?.label ?? defaultValue?.label ?? "");
+  const [selectedId, setSelectedId] = useState(value?.id ?? defaultValue?.id ?? "");
+  const [results, setResults] = useState<AutocompleteOption[]>([]);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (value === undefined) return;
+    setQuery(value?.label ?? "");
+    setSelectedId(value?.id ?? "");
+  }, [value?.id, value?.label, value]);
+
   async function handleSearch(value: string) {
     setQuery(value);
-    setSelectedId("");
+    onQueryChange?.(value);
+    if (selectedId) {
+      setSelectedId("");
+      onChange?.(null);
+    }
     setError(null);
     if (value.length < 1) {
       setResults([]);
@@ -41,19 +70,38 @@ export function Autocomplete({
     setOpen(true);
   }
 
-  function selectOption(option: Option) {
+  function selectOption(option: AutocompleteOption) {
     setQuery(option.label);
     setSelectedId(option.id);
     setOpen(false);
     setError(null);
+    onChange?.(option);
     onSelect?.(option);
   }
 
+  async function tryAutoSelect(currentQuery: string) {
+    const trimmed = currentQuery.trim();
+    if (!trimmed || selectedId) return;
+    const items = results.length > 0 ? results : await onSearch(trimmed);
+    const match = pickBestMatch(trimmed, items);
+    if (match) selectOption(match);
+  }
+
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Enter" && open && results.length > 0) {
-      e.preventDefault();
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    if (open && results.length > 0) {
       selectOption(results[0]);
+      return;
     }
+    void tryAutoSelect(query);
+  }
+
+  function handleBlur() {
+    setTimeout(() => {
+      setOpen(false);
+      void tryAutoSelect(query);
+    }, 200);
   }
 
   return (
@@ -66,7 +114,7 @@ export function Autocomplete({
         onChange={(e) => handleSearch(e.target.value)}
         onKeyDown={handleKeyDown}
         onFocus={() => query && setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 200)}
+        onBlur={handleBlur}
         autoComplete="off"
       />
       {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}

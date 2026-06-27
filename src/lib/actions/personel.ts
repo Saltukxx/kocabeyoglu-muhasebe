@@ -84,17 +84,23 @@ export async function updateEmployeeAction(id: string, formData: FormData) {
 export async function deleteEmployeeAction(id: string) {
   await requirePersonelAccess();
 
-  const employee = await prisma.employee.findUnique({
-    where: { id },
-    include: { _count: { select: { salaries: true, leaves: true } } },
+  const employee = await prisma.employee.findUnique({ where: { id } });
+  if (!employee) return { error: "Çalışan bulunamadı" };
+
+  const paidSalaries = await prisma.salaryPayment.count({
+    where: { employeeId: id, status: "ODENDI" },
   });
 
-  if (!employee) return { error: "Personel bulunamadı" };
-  if (employee._count.salaries > 0 || employee._count.leaves > 0) {
-    return { error: "Maaş veya izin kaydı olan personel silinemez" };
+  if (paidSalaries > 0) {
+    return { error: "Ödenmiş maaşı olan çalışan silinemez" };
   }
 
-  await prisma.employee.delete({ where: { id } });
+  await prisma.$transaction(async (tx) => {
+    await tx.salaryPayment.deleteMany({ where: { employeeId: id } });
+    await tx.leaveRequest.deleteMany({ where: { employeeId: id } });
+    await tx.employee.delete({ where: { id } });
+  });
+
   revalidatePath("/personel");
   return { success: true };
 }

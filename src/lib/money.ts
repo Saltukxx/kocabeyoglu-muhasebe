@@ -74,6 +74,8 @@ export function transactionTypeLabel(type: string): string {
     TAHSILAT: "Tahsilat",
     ODEME: "Ödeme",
     ACILIS: "Açılış",
+    MANUEL_BORC: "Manuel Borç",
+    MANUEL_ALACAK: "Manuel Alacak",
   };
   return labels[type] ?? type;
 }
@@ -83,6 +85,10 @@ export function expenseCategoryLabel(cat: string): string {
     KIRA: "Kira",
     NAKLIYE: "Nakliye",
     ELEKTRIK: "Elektrik",
+    SU: "Su",
+    DOGALGAZ: "Doğal Gaz",
+    INTERNET: "Internet",
+    TELEFON: "Telefon",
     MAAS: "Maaş",
     DIGER: "Diğer",
   };
